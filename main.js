@@ -158,6 +158,37 @@ if (cf) {
 // Hero: a 90-frame sequence of the clip is drawn on a canvas.
 // 1) Intro (home page load): the clip plays on its own for ~2.4s while the page fades in.  2) After that, scrolling continues the clip
 // from the frame where the intro stopped (down = forward, up = back).  No video element, so no audio and no seek lag.
+// Splash (home page, first visit): the city backdrop fades in, the badge drops in with a back glow, then it flies to the
+// header logo corner and turns into the small logo that stays on the page.  Tap anywhere to skip ahead.
+const splashEl = document.getElementById('splash');
+let splashGo = Promise.resolve();
+if (splashEl && document.documentElement.classList.contains('intro-pre')) {
+  splashGo = new Promise(resolve => {
+    const root = document.documentElement, fly = splashEl.querySelector('.sp-fly'), logo = document.querySelector('.nav .brand-logo');
+    if (!fly || !logo) { splashEl.remove(); resolve(); return; }
+    let went = false; const timers = []; const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+    const go = () => {
+      if (went) return; went = true; timers.forEach(clearTimeout);
+      splashEl.classList.add('sp-in', 'sp-drop');
+      let navY = 0; try { navY = new DOMMatrix(getComputedStyle(document.querySelector('.nav')).transform).m42; } catch (e) {}
+      const b = logo.getBoundingClientRect(), f = fly.getBoundingClientRect();
+      const dx = b.left + b.width / 2 - (f.left + f.width / 2), dy = (b.top - navY) + b.height / 2 - (f.top + f.height / 2);
+      const k = b.width / (0.933 * f.width);
+      fly.style.setProperty('--dx', dx + 'px'); fly.style.setProperty('--dy', dy + 'px'); fly.style.setProperty('--k', k);
+      requestAnimationFrame(() => { splashEl.classList.add('sp-go'); resolve(); });
+      setTimeout(() => { root.classList.add('sp-landed'); splashEl.remove(); }, 1450);
+    };
+    splashEl.addEventListener('click', go);
+    const ready = Array.from(splashEl.querySelectorAll('img')).map(im => im.decode ? im.decode().catch(() => {}) : Promise.resolve());
+    Promise.race([Promise.all(ready), new Promise(r => setTimeout(r, 2500))]).then(() => {
+      if (went) return;
+      splashEl.classList.add('sp-in');
+      later(() => splashEl.classList.add('sp-drop'), 900);
+      later(go, 3100);
+    });
+  });
+}
+
 const cv = document.getElementById('hero-canvas'), runway = document.getElementById('hero-runway');
 if (cv && runway) {
   const root = document.documentElement, INTRO = root.classList.contains('intro-pre');
@@ -195,17 +226,20 @@ if (cv && runway) {
   if (INTRO) {
     introActive = true; scrollTo(0, 0);
     const mark = document.createElement('div'); mark.className = 'intro-mark'; mark.setAttribute('aria-hidden', 'true');
-    mark.innerHTML = '<b>Taste of Austin</b><i></i><span>Walking food tours</span>'; host.appendChild(mark);
+    if (!splashEl) { mark.innerHTML = '<b>Taste of Austin</b><i></i><span>Walking food tours</span>'; host.appendChild(mark); }
     const stop = e => e.preventDefault(), keep = () => scrollTo(0, 0);
     addEventListener('wheel', stop, { passive: false }); addEventListener('touchmove', stop, { passive: false }); addEventListener('scroll', keep);
-    const DUR = 2400, ease = t => 0.5 - Math.cos(Math.PI * t) / 2;
+    const DUR = splashEl ? 2800 : 2400, ease = t => 0.5 - Math.cos(Math.PI * t) / 2;
+    let done = false;
     const finish = () => {
+      if (done) return; done = true;
       cancelAnimationFrame(raf); raf = 0; cur = B; draw(true);
       introActive = false; removeEventListener('wheel', stop); removeEventListener('touchmove', stop); removeEventListener('scroll', keep);
       root.classList.remove('intro-pre', 'intro-go'); mark.remove(); update();
     };
+    if (splashEl) addEventListener('pointerdown', () => { if (!introActive) return; if (root.classList.contains('intro-go')) finish(); }, { passive: true });
     // wait (max 2.5s) for the opening frames, then play
-    Promise.race([headLoaded, new Promise(r => setTimeout(r, 2500))]).then(() => {
+    Promise.all([Promise.race([headLoaded, new Promise(r => setTimeout(r, 2500))]), splashGo]).then(() => {
       root.classList.add('intro-go');
       const t0 = performance.now();
       (function step(now) {
