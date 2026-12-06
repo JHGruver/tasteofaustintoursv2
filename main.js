@@ -176,7 +176,8 @@ if (splashEl && document.documentElement.classList.contains('intro-pre')) {
       const k = b.width / (0.933 * f.width);
       fly.style.setProperty('--dx', dx + 'px'); fly.style.setProperty('--dy', dy + 'px'); fly.style.setProperty('--k', k);
       requestAnimationFrame(() => { splashEl.classList.add('sp-go'); resolve(); });
-      setTimeout(() => { root.classList.add('sp-landed'); splashEl.remove(); }, 1450);
+      setTimeout(() => root.classList.add('sp-landed'), 1250);   // real header logo fades in under the flying one
+      setTimeout(() => splashEl.remove(), 2000);
     };
     splashEl.addEventListener('click', go);
     const ready = Array.from(splashEl.querySelectorAll('img')).map(im => im.decode ? im.decode().catch(() => {}) : Promise.resolve());
@@ -205,11 +206,16 @@ if (cv && runway) {
   });
   const size = () => { const d = Math.min(devicePixelRatio || 1, 1.5); cv.width = Math.round(host.clientWidth * d); cv.height = Math.round(host.clientHeight * d); last = -1; draw(true); };
   function draw(force) {
-    let i = Math.round(cur * (N - 1)); if (!force && i === last) return;
-    const want = i; while (i > 0 && !imgs[i]) i--;
-    const im = imgs[i]; if (!im) return; last = want;
-    const cw = cv.width, ch = cv.height, s = Math.max(cw / im.width, ch / im.height);
-    ctx.drawImage(im, (cw - im.width * s) / 2, (ch - im.height * s) / 2, im.width * s, im.height * s);
+    // blend neighbouring frames by the fractional position so slow playback glides instead of stepping
+    const pos = Math.min(N - 1, Math.max(0, cur * (N - 1))), key = Math.round(pos * 12);
+    if (!force && key === last) return;
+    let i = Math.floor(pos), f = pos - i;
+    const near = k => { while (k > 0 && !imgs[k]) k--; return imgs[k]; };
+    const a = near(i); if (!a) return; last = key;
+    const cw = cv.width, ch = cv.height, put = im => { const s = Math.max(cw / im.width, ch / im.height); ctx.drawImage(im, (cw - im.width * s) / 2, (ch - im.height * s) / 2, im.width * s, im.height * s); };
+    ctx.globalAlpha = 1; put(a);
+    const c = i + 1 < N && imgs[i + 1];
+    if (c && f > 0.04 && c !== a) { ctx.globalAlpha = f; put(c); ctx.globalAlpha = 1; }
   }
   const progress = () => {
     const r = runway.getBoundingClientRect(), pinned = getComputedStyle(host).position === 'sticky';
@@ -229,7 +235,7 @@ if (cv && runway) {
     if (!splashEl) { mark.innerHTML = '<b>Taste of Austin</b><i></i><span>Walking food tours</span>'; host.appendChild(mark); }
     const stop = e => e.preventDefault(), keep = () => scrollTo(0, 0);
     addEventListener('wheel', stop, { passive: false }); addEventListener('touchmove', stop, { passive: false }); addEventListener('scroll', keep);
-    const DUR = splashEl ? 2800 : 2400, ease = t => 0.5 - Math.cos(Math.PI * t) / 2;
+    const DUR = splashEl ? 3000 : 2400, ease = t => 0.5 - Math.cos(Math.PI * t) / 2;
     let done = false;
     const finish = () => {
       if (done) return; done = true;
